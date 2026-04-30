@@ -1,7 +1,6 @@
 ﻿using System.Text;
 using System.Text.Json;
 using Telegram.Bot;
-using Telegram.Bot.Exceptions;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
@@ -11,8 +10,8 @@ namespace HolidayApi
     
     public class TelegramBotService : BackgroundService
     {
-        private static readonly string TelegramBotToken = "8623904487:AAEFQqo_B1ECHxovQQCAbFNVSU2OtE70b_4";
-        private static readonly string geminiApiKey = "AIzaSyC1Ue0t8OzfuEUjVxdEoWYive-blQxntSk";
+        private static readonly string TelegramBotToken = "";//Вирізав токен бота та ключ API, щоб не було проблем з безпекою. 
+        private static readonly string geminiApiKey = "";
 
         private readonly ITelegramBotClient _botClient;
 
@@ -124,32 +123,61 @@ namespace HolidayApi
 
         private async Task<string> GetAiResponseAsync(string messageText)
         {
-           
-            string systemPrompt = "Ти — привітний Telegram-бот 'Яке сьогодні свято?'. Ти повинен спілкуватися ЛИШЕ про свята. Ніколи не відповідай грубо. Якщо тебе питають про щось інше, ввічливо відмовся і переведи тему на свята. Завжди намагайся підвести користувача до того, щоб він запитав 'яке сьогодні свято',або надіслав тобі дату у форматі ДД.ММ. ПОВІДОМЛЕННЯ ВІД КОРИСТУВАЧА: ";
             
-            string finalPrompt = systemPrompt + messageText;
-            string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key={geminiApiKey}";
+            string systemPrompt = "Ти — привітний Telegram-бот 'Яке сьогодні свято?'. Ти повинен спілкуватися ЛИШЕ про свята. Ніколи не відповідай грубо. Якщо тебе питають про щось інше, ввічливо відмовся і переведи тему на свята. Завжди намагайся допомогти.Поки тобі не зададуть питання, де питають про свято, ти неможеш писати яка сьогодні свято";
+
+            
+            string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key={geminiApiKey}";
 
             using var client = new HttpClient();
-            var payload = new { contents = new[] { new { parts = new[] { new { text = finalPrompt } } } } };
+
+            
+            var payload = new
+            {
+                contents = new[]
+                {
+            new { parts = new[] { new { text = $"{systemPrompt}\n\nКористувач: {messageText}" } } }
+        }
+            };
+
             var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
             try
             {
+               
                 var response = await client.PostAsync(endpoint, content);
+                var responseBody = await response.Content.ReadAsStringAsync();
+
                 if (response.IsSuccessStatusCode)
                 {
-                    var jsonString = await response.Content.ReadAsStringAsync();
-                    using var document = JsonDocument.Parse(jsonString);
-                    return document.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
+                    using var document = JsonDocument.Parse(responseBody);
+
+                    
+                    if (document.RootElement.TryGetProperty("candidates", out JsonElement candidates) && candidates.GetArrayLength() > 0)
+                    {
+                        var result = candidates[0]
+                            .GetProperty("content")
+                            .GetProperty("parts")[0]
+                            .GetProperty("text")
+                            .GetString();
+
+                        return result ?? "Відповідь порожня.";
+                    }
+                    return "⚠️ Нейромережа не повернула тексту.";
                 }
-                return "Ой, мої нейромережі трохи втомилися. 😅 Напиши /today.";
+                else
+                {
+                    
+                    return $"❌ Помилка API ({response.StatusCode}): {responseBody}";
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                return "Щось пішло не так зі зв'язком. Але ти завжди можеш написати /today!";
+               
+                return $"⚠️ Технічна помилка: {ex.Message}";
             }
         }
+
 
         static Task HandlePollingErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken cancellationToken)
         {

@@ -15,7 +15,7 @@ namespace HolidayApi.Controllers
         [HttpGet]
         public async Task<IActionResult> GetHolidays(string date)
         {
-            // Дозволяємо системі автоматично розуміти дату БЕЗ року і З роком
+            
             string[] dateFormats = { "dd.MM", "d.M", "dd.MM.yyyy", "d.M.yyyy" };
 
             if (!DateTime.TryParseExact(date, dateFormats, null, System.Globalization.DateTimeStyles.None, out DateTime parsedDate))
